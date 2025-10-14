@@ -2,8 +2,8 @@ import axios from 'axios';
 import * as SecureStore from 'expo-secure-store';
 
 // Base URL for your Django backend
-// For React Native/Expo, use your computer's IP address instead of localhost
-const BASE_URL = 'http://192.168.18.118:8000';
+// Updated to use hosted backend server
+const BASE_URL = 'https://sachinks.pythonanywhere.com';
 
 // Create axios instance
 const api = axios.create({

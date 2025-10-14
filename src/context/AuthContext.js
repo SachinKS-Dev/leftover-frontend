@@ -23,16 +23,38 @@ export const AuthProvider = ({ children }) => {
 
   const loadStoredAuth = async () => {
     try {
-      const storedToken = await SecureStore.getItemAsync('authToken');
-      const storedUser = await SecureStore.getItemAsync('userData');
+      console.log('AuthContext: Starting to load stored auth...');
+      
+      // Add timeout to prevent hanging
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('SecureStore timeout')), 5000)
+      );
+      
+      const loadPromise = Promise.all([
+        SecureStore.getItemAsync('authToken'),
+        SecureStore.getItemAsync('userData')
+      ]);
+      
+      const [storedToken, storedUser] = await Promise.race([
+        loadPromise,
+        timeoutPromise
+      ]);
+      
+      console.log('AuthContext: Loaded stored auth', { hasToken: !!storedToken, hasUser: !!storedUser });
       
       if (storedToken && storedUser) {
         setToken(storedToken);
         setUser(JSON.parse(storedUser));
+        console.log('AuthContext: User restored from storage');
+      } else {
+        console.log('AuthContext: No stored auth found');
       }
     } catch (error) {
       console.error('Error loading stored auth:', error);
+      console.log('AuthContext: Continuing without stored auth');
+      // Don't crash, just continue without auth
     } finally {
+      console.log('AuthContext: Loading complete, setting isLoading to false');
       setIsLoading(false);
     }
   };

@@ -278,3 +278,8 @@ For support and questions:
 - Multi-language support
 - Dark mode theme
 - Offline mode support
+
+# apk build
+npx expo run:android --variant debug
+
+eas build --platform android --profile development

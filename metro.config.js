@@ -33,6 +33,6 @@ config.resolver.alias = {
 };
 
 // Ensure proper cache configuration
-config.resetCache = true;
+// config.resetCache = true; // Removed to prevent bundling issues
 
 module.exports = config;
