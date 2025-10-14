@@ -11,7 +11,8 @@ export default {
       "expo-asset",
       "expo-font",
       "expo-secure-store",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-notifications"
     ],
     splash: {
       image: "./assets/splash.png",
@@ -34,6 +35,7 @@ export default {
         backgroundColor: "#FFFFFF"
       },
       package: "com.leftoverlink.app",
+      googleServicesFile: "./android/app/google-services.json",
       permissions: [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",

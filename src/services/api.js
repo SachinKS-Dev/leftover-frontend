@@ -3,7 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 
 // Base URL for your Django backend
 // Updated to use hosted backend server
-const BASE_URL = 'https://sachinks.pythonanywhere.com';
+export const BASE_URL = 'https://sachinks.pythonanywhere.com';
 
 // Create axios instance
 const api = axios.create({
@@ -13,6 +13,37 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
 });
+
+// Helper: build absolute URL from relative path using the axios instance
+function buildRequestUrl(path) {
+  try {
+    return api.getUri({ url: path });
+  } catch (e) {
+    return `${BASE_URL}${path}`;
+  }
+}
+
+// Helper: structured axios error logs
+function logAxiosError(error, contextLabel) {
+  const status = error?.response?.status;
+  const data = error?.response?.data;
+  const headers = error?.response?.headers;
+  const url = error?.config?.url;
+  const method = error?.config?.method;
+  const baseURL = error?.config?.baseURL;
+  const message = error?.message;
+  const code = error?.code;
+  console.error(`${contextLabel} error:`, {
+    message,
+    code,
+    status,
+    url,
+    baseURL,
+    method,
+    data,
+    headers,
+  });
+}
 
 // Request interceptor to add auth token
 api.interceptors.request.use(
@@ -47,30 +78,51 @@ api.interceptors.response.use(
 
 
 // Authentication API
+// Helper to retry with/without trailing slash on 404
+async function postWithSlashFallback(path, data) {
+  try {
+    console.log('POST attempt', { url: buildRequestUrl(path) });
+    const res = await api.post(path, data);
+    return res.data;
+  } catch (err) {
+    if (err?.response?.status === 404) {
+      const altPath = path.endsWith('/') ? path.slice(0, -1) : path + '/';
+      console.log('POST retry due to 404', { original: buildRequestUrl(path), retry: buildRequestUrl(altPath) });
+      const altRes = await api.post(altPath, data);
+      return altRes.data;
+    }
+    logAxiosError(err, 'POST failed');
+    throw err;
+  }
+}
+
 export const authAPI = {
   register: async (userData) => {
     try {
       console.log('Attempting registration to:', BASE_URL + '/auth/register/');
-      const response = await api.post('/auth/register/', userData);
-      console.log('Registration successful:', response.data);
-      return response.data;
+      const data = await postWithSlashFallback('/auth/register/', userData);
+      console.log('Registration successful:', data);
+      return data;
     } catch (error) {
-      console.error('Registration error details:', error);
+      logAxiosError(error, 'Registration');
       throw error;
     }
   },
 
   login: async (username, password) => {
     try {
-      console.log('Attempting login to:', BASE_URL + '/auth/login/');
-      const response = await api.post('/auth/login/', {
+      const loginPath = '/auth/login/';
+      console.log('Login request', {
+        url: buildRequestUrl(loginPath),
+        baseURL: BASE_URL,
         username,
-        password,
+        passwordLength: typeof password === 'string' ? password.length : undefined,
       });
-      console.log('Login successful:', response.data);
-      return response.data;
+      const data = await postWithSlashFallback(loginPath, { username, password });
+      console.log('Login successful:', data);
+      return data;
     } catch (error) {
-      console.error('Login error details:', error);
+      logAxiosError(error, 'Login');
       throw error;
     }
   },

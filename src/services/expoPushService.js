@@ -1,7 +1,8 @@
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
+import Constants from 'expo-constants';
 import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { BASE_URL } from './api';
 
 // Configure notification behavior
@@ -19,6 +20,15 @@ class ExpoPushService {
       if (!Device.isDevice) {
         console.log('Must use physical device for Push Notifications');
         return false;
+      }
+
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'default',
+          importance: Notifications.AndroidImportance.MAX,
+          vibrationPattern: [0, 250, 250, 250],
+          lightColor: '#FF231F7C',
+        });
       }
 
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
@@ -48,12 +58,12 @@ class ExpoPushService {
         console.log('Notification permission denied');
         return null;
       }
-
-      const token = await Notifications.getExpoPushTokenAsync();
+      const projectId = Constants.expoConfig?.extra?.eas?.projectId || Constants.easConfig?.projectId;
+      const token = await Notifications.getExpoPushTokenAsync({ projectId });
       console.log('Expo Push Token:', token.data);
       
       // Store token locally
-      await AsyncStorage.setItem('expo_push_token', token.data);
+      await SecureStore.setItemAsync('expo_push_token', token.data);
       return token.data;
     } catch (error) {
       console.error('Error getting Expo push token:', error);
@@ -63,7 +73,7 @@ class ExpoPushService {
 
   async sendTokenToServer(token, userId) {
     try {
-      const authToken = await AsyncStorage.getItem('token');
+      const authToken = await SecureStore.getItemAsync('authToken');
       if (!authToken) {
         console.log('No auth token found, skipping push token registration');
         return false;
@@ -157,9 +167,9 @@ class ExpoPushService {
 
   async unregisterPushNotifications() {
     try {
-      const token = await AsyncStorage.getItem('expo_push_token');
+      const token = await SecureStore.getItemAsync('expo_push_token');
       if (token) {
-        const authToken = await AsyncStorage.getItem('token');
+        const authToken = await SecureStore.getItemAsync('authToken');
         if (authToken) {
           await fetch(`${BASE_URL}/api/expo-push/unregister/`, {
             method: 'POST',
@@ -172,7 +182,7 @@ class ExpoPushService {
             })
           });
         }
-        await AsyncStorage.removeItem('expo_push_token');
+        await SecureStore.deleteItemAsync('expo_push_token');
         console.log('Expo push notifications unregistered successfully');
       }
     } catch (error) {

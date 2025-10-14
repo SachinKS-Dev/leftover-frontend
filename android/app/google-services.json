@@ -1,13 +1,13 @@
 {
   "project_info": {
-    "project_number": "209089887417",
-    "project_id": "leftoverlink-299fa",
-    "storage_bucket": "leftoverlink-299fa.firebasestorage.app"
+    "project_number": "429353238897",
+    "project_id": "leftoverbackend",
+    "storage_bucket": "leftoverbackend.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:209089887417:android:5a5de79e8766f4cea72f68",
+        "mobilesdk_app_id": "1:429353238897:android:0179c32cdf51717ac3b6d0",
         "android_client_info": {
           "package_name": "com.leftoverlink.app"
         }
@@ -15,7 +15,7 @@
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyB8ZqmdjdjQuc3In1rFwxok9Wy-0NLqTPo"
+          "current_key": "AIzaSyDin0GkqTenaLfkFcSFniBRTMq2QEpoJ1g"
         }
       ],
       "services": {

@@ -1,19 +1,13 @@
 import 'react-native-gesture-handler';
-import React, { useEffect, useState } from 'react';
-import { Platform, TouchableOpacity, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { Platform } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import BootScreen from './src/components/BootScreen';
-import LogOverlay from './src/components/LogOverlay';
-import { appendLog } from './src/utils/logStore';
-import DevSmokeTestScreen from './src/screens/DevSmokeTestScreen';
 import { NavigationContainer } from '@react-navigation/native';
 import { createStackNavigator } from '@react-navigation/stack';
 import { StatusBar } from 'expo-status-bar';
 import { Provider as PaperProvider } from 'react-native-paper';
 import Toast from 'react-native-toast-message';
-
-// Toggle this to true to force static smoke test screen in dev builds
-const FORCE_DEV_SMOKE = true;
 
 // Import screens
 import LoginScreen from './src/screens/LoginScreen';
@@ -31,6 +25,7 @@ import LoadingScreen from './src/components/LoadingScreen';
 
 // Import theme
 import { theme } from './src/styles/theme';
+import FCMService from './src/services/fcmService';
 
 // Notification services temporarily disabled
 // import ExpoPushService from './src/services/expoPushService';
@@ -45,8 +40,12 @@ function AppNavigator() {
   useEffect(() => {
     console.log('AppNavigator: isLoading =', isLoading, ', user =', user?.id);
     if (user) {
-      // Initialize Expo Push Notifications for authenticated users (EAS build)
-      // ExpoPushService.initializePushNotifications(user.id);
+      // Initialize direct FCM for authenticated users
+      try {
+        FCMService.initializeFCM(user.id);
+      } catch (e) {
+        console.log('Failed to initialize FCMService:', e);
+      }
       console.log('User logged in:', user.id);
     }
   }, [user, isLoading]);
@@ -92,7 +91,6 @@ function AppNavigator() {
 }
 
 export default function App() {
-  const [showLogs, setShowLogs] = useState(true); // temporary default on during initial debug
 
   useEffect(() => {
     console.log('App: Component mounted');
@@ -106,25 +104,6 @@ export default function App() {
       }
     })();
     
-    // Intercept console to capture logs
-    const original = {
-      log: console.log,
-      warn: console.warn,
-      error: console.error,
-      info: console.info,
-    };
-    const make = (type) => (...args) => {
-      try {
-        const line = `[${type.toUpperCase()}] ${args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`;
-        appendLog(line);
-      } catch {}
-      original[type](...args);
-    };
-    console.log = make('log');
-    console.warn = make('warn');
-    console.error = make('error');
-    console.info = make('info');
-
     // Log unhandled rejections on web only
     const handleRejection = (event) => {
       console.error('Unhandled promise rejection:', event?.reason);
@@ -135,12 +114,6 @@ export default function App() {
     }
     
     return () => {
-      // restore consoles
-      console.log = original.log;
-      console.warn = original.warn;
-      console.error = original.error;
-      console.info = original.info;
-
       if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
         window.removeEventListener('unhandledrejection', handleRejection);
       }
@@ -149,37 +122,11 @@ export default function App() {
 
   console.log('App: Rendering');
 
-  // Force a static smoke test screen before providers/navigation to validate dev build rendering
-  if (FORCE_DEV_SMOKE) {
-    return (
-      <>
-        {showLogs && <LogOverlay visible={showLogs} onClose={() => setShowLogs(false)} />}
-        {!showLogs && (
-          <View style={{ position: 'absolute', bottom: 16, right: 16, zIndex: 1000 }}>
-            <TouchableOpacity onPress={() => setShowLogs(true)} style={{ backgroundColor: '#2E7D32', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 }}>
-              <Text style={{ color: '#fff' }}>Logs</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-        <DevSmokeTestScreen />
-      </>
-    );
-  }
-  
   return (
     <ErrorBoundary>
       <PaperProvider theme={theme}>
         <AuthProvider>
           <CartProvider>
-            {/* Temporary toggle button to show/hide logs during bring-up */}
-            {showLogs && <LogOverlay visible={showLogs} onClose={() => setShowLogs(false)} />}
-            {!showLogs && (
-              <View style={{ position: 'absolute', bottom: 16, right: 16, zIndex: 1000 }}>
-                <TouchableOpacity onPress={() => setShowLogs(true)} style={{ backgroundColor: '#2E7D32', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 }}>
-                  <Text style={{ color: '#fff' }}>Logs</Text>
-                </TouchableOpacity>
-              </View>
-            )}
             <AppNavigator />
             <Toast />
             <StatusBar style="auto" />

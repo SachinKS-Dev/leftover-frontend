@@ -1,9 +1,15 @@
 import 'react-native-gesture-handler';
 import { registerRootComponent } from 'expo';
+import messaging from '@react-native-firebase/messaging';
 
 import App from './App';
 
 console.log('index.js: Loading app entry point');
+
+// Background handler for FCM
+messaging().setBackgroundMessageHandler(async remoteMessage => {
+  console.log('FCM background message:', remoteMessage?.messageId || remoteMessage);
+});
 
 // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
 // It also ensures that whether you load the app in Expo Go or in a native build,
