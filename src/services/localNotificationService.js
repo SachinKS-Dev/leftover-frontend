@@ -120,3 +120,4 @@ class LocalNotificationService {
 }
 
 export default new LocalNotificationService();
+

@@ -40,7 +40,12 @@ export default {
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
         "POST_NOTIFICATIONS"
-      ]
+      ],
+      config: {
+        googleMaps: {
+          apiKey: "" // Add if you use Google Maps
+        }
+      }
     },
     web: {
       favicon: "./assets/favicon.png",
@@ -50,6 +55,12 @@ export default {
       eas: {
         projectId: "4c829ff9-63a9-4d15-98d1-c866570156c1"
       }
+    },
+    notification: {
+      icon: "./assets/icon.png",
+      color: "#FF6B35",
+      androidMode: "default",
+      androidCollapsedTitle: "New notification from LeftoverLink"
     }
   }
 };

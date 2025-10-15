@@ -200,3 +200,4 @@ Before releasing to production:
 2. Tighten network security config to only allow PythonAnywhere
 3. Remove excessive console.log statements
 4. Test on physical devices
+

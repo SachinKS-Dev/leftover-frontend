@@ -281,5 +281,6 @@ For support and questions:
 
 # apk build
 npx expo run:android --variant debug
+npx expo run:android  
 
 eas build --platform android --profile development

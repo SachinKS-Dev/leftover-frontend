@@ -27,9 +27,8 @@ import LoadingScreen from './src/components/LoadingScreen';
 import { theme } from './src/styles/theme';
 import FCMService from './src/services/fcmService';
 
-// Notification services temporarily disabled
-// import ExpoPushService from './src/services/expoPushService';
-// import FCMService from './src/services/fcmService';
+// Note: FCM is initialized in AuthContext after login/register
+// We also log the token on app refresh for easy testing
 
 
 const Stack = createStackNavigator();
@@ -40,13 +39,9 @@ function AppNavigator() {
   useEffect(() => {
     console.log('AppNavigator: isLoading =', isLoading, ', user =', user?.id);
     if (user) {
-      // Initialize direct FCM for authenticated users
-      try {
-        FCMService.initializeFCM(user.id);
-      } catch (e) {
-        console.log('Failed to initialize FCMService:', e);
-      }
       console.log('User logged in:', user.id);
+      // Log stored FCM token on app refresh (when pressing 'r')
+      FCMService.logStoredToken();
     }
   }, [user, isLoading]);
 

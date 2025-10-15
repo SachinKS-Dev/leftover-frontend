@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 // Base URL for your Django backend
 // Updated to use hosted backend server
 export const BASE_URL = 'https://sachinks.pythonanywhere.com';
+// export const BASE_URL = 'http://192.168.18.118:8000';
 
 // Create axios instance
 const api = axios.create({

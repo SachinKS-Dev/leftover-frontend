@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { authAPI } from '../services/api';
+import FCMService from '../services/fcmService';
 
 const AuthContext = createContext({});
 
@@ -74,6 +75,14 @@ export const AuthProvider = ({ children }) => {
         await SecureStore.setItemAsync('userData', JSON.stringify(response.user));
         setUser(response.user);
         
+        // Initialize FCM immediately after registration
+        try {
+          await FCMService.initializeFCM(response.user.id);
+          console.log('✅ FCM initialized after registration');
+        } catch (e) {
+          console.error('❌ Failed to initialize FCM after registration:', e);
+        }
+        
         return { success: true, user: response.user };
       }
     } catch (error) {
@@ -101,6 +110,14 @@ export const AuthProvider = ({ children }) => {
         // Store user data
         await SecureStore.setItemAsync('userData', JSON.stringify(response.user));
         setUser(response.user);
+        
+        // Initialize FCM immediately after login
+        try {
+          await FCMService.initializeFCM(response.user.id);
+          console.log('✅ FCM initialized after login');
+        } catch (e) {
+          console.error('❌ Failed to initialize FCM after login:', e);
+        }
         
         return { success: true, user: response.user };
       }
@@ -130,6 +147,14 @@ export const AuthProvider = ({ children }) => {
         await SecureStore.setItemAsync('userData', JSON.stringify(response.user));
         setUser(response.user);
         
+        // Initialize FCM immediately after delivery login
+        try {
+          await FCMService.initializeFCM(response.user.id);
+          console.log('✅ FCM initialized after delivery login');
+        } catch (e) {
+          console.error('❌ Failed to initialize FCM after delivery login:', e);
+        }
+        
         return { success: true, user: response.user };
       }
     } catch (error) {
@@ -146,6 +171,14 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     try {
+      // Unregister FCM before logout
+      try {
+        await FCMService.unregisterFCM();
+        console.log('✅ FCM unregistered on logout');
+      } catch (e) {
+        console.error('❌ Failed to unregister FCM on logout:', e);
+      }
+      
       await SecureStore.deleteItemAsync('authToken');
       await SecureStore.deleteItemAsync('userData');
       setToken(null);

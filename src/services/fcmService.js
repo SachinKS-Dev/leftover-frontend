@@ -1,6 +1,18 @@
-import messaging from '@react-native-firebase/messaging';
+import { getApp } from '@react-native-firebase/app';
+import { 
+  getMessaging, 
+  getToken, 
+  requestPermission, 
+  setAutoInitEnabled, 
+  registerDeviceForRemoteMessages, 
+  AuthorizationStatus,
+  onMessage,
+  setBackgroundMessageHandler,
+  onNotificationOpenedApp,
+  getInitialNotification
+} from '@react-native-firebase/messaging';
 import { Platform, PermissionsAndroid, Alert } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { BASE_URL } from './api';
 
 class FCMService {
@@ -19,10 +31,11 @@ class FCMService {
         }
       }
       
-      const authStatus = await messaging().requestPermission();
+      const messaging = getMessaging(getApp());
+      const authStatus = await requestPermission(messaging);
       const enabled =
-        authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
-        authStatus === messaging.AuthorizationStatus.PROVISIONAL;
+        authStatus === AuthorizationStatus.AUTHORIZED ||
+        authStatus === AuthorizationStatus.PROVISIONAL;
 
       if (enabled) {
         console.log('Authorization status:', authStatus);
@@ -38,34 +51,70 @@ class FCMService {
   }
 
   async getToken() {
-    try {
-      const permissionGranted = await this.requestPermission();
-      if (!permissionGranted) {
-        console.log('Notification permission denied');
-        return null;
-      }
-
-      const token = await messaging().getToken();
-      console.log('FCM Token:', token);
-      
-      // Store token locally
-      await AsyncStorage.setItem('fcm_token', token);
-      return token;
-    } catch (error) {
-      console.error('Error getting FCM token:', error);
+    const permissionGranted = await this.requestPermission();
+    if (!permissionGranted) {
+      console.log('Notification permission denied');
       return null;
     }
+
+    const messaging = getMessaging(getApp());
+    
+    // Ensure auto init and device registration
+    try { await setAutoInitEnabled(messaging, true); } catch (e) { 
+      console.log('setAutoInitEnabled warning:', e.message);
+    }
+    try { 
+      await registerDeviceForRemoteMessages(messaging); 
+    } catch (e) { 
+      console.log('registerDeviceForRemoteMessages warning:', e.message);
+    }
+
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const token = await getToken(messaging);
+        console.log('FCM Token:', token);
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+        console.log('📋 COPY THIS FCM TOKEN FOR TESTING:');
+        console.log(token);
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+        await SecureStore.setItemAsync('fcm_token', token);
+        return token;
+      } catch (error) {
+        const msg = String(error?.message || error);
+        const isServiceNA = msg.includes('SERVICE_NOT_AVAILABLE');
+        console.error(`Error getting FCM token (attempt ${attempt}/${maxAttempts}):`, error);
+        
+        if (isServiceNA) {
+          console.error('Google Play Services is not available. Please ensure:');
+          console.error('1. Google Play Services is installed and updated');
+          console.error('2. You are using a physical device or emulator with Play Services');
+          console.error('3. Your google-services.json is correctly configured');
+        }
+        
+        if (!isServiceNA || attempt === maxAttempts) {
+          return null;
+        }
+        // Exponential backoff for transient Play Services outages
+        const delayMs = 1000 * Math.pow(2, attempt - 1);
+        await new Promise(res => setTimeout(res, delayMs));
+      }
+    }
+    return null;
   }
 
   async sendTokenToServer(token, userId) {
     try {
-      const authToken = await AsyncStorage.getItem('token');
+      const authToken = await SecureStore.getItemAsync('authToken');
       if (!authToken) {
         console.log('No auth token found, skipping FCM registration');
         return false;
       }
 
-      const response = await fetch(`${BASE_URL}/api/fcm/register/`, {
+      const url = `${BASE_URL}/fcm/register/`;
+      console.log('Sending FCM token to:', url);
+
+      const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -77,64 +126,65 @@ class FCMService {
         })
       });
       
+      console.log('FCM registration response status:', response.status);
+      
       if (response.ok) {
         const result = await response.json();
         console.log('FCM token sent to server successfully:', result);
         return true;
       } else {
-        const error = await response.json();
-        console.error('Error sending FCM token to server:', error);
+        // Try to get error details
+        const contentType = response.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          const error = await response.json();
+          console.error('FCM registration failed (JSON error):', error);
+        } else {
+          const textError = await response.text();
+          console.error('FCM registration failed (status ' + response.status + '):', textError.substring(0, 200));
+        }
         return false;
       }
     } catch (error) {
       console.error('Error sending FCM token to server:', error);
+      console.error('Error details:', {
+        message: error.message,
+        name: error.name
+      });
       return false;
     }
   }
 
   setupMessageHandlers() {
-    // Handle foreground messages
-    messaging().onMessage(async remoteMessage => {
-      console.log('Foreground message:', remoteMessage);
-      this.showInAppNotification(remoteMessage);
-    });
-
-    // Handle background/quit state messages
-    messaging().setBackgroundMessageHandler(async remoteMessage => {
-      console.log('Background message:', remoteMessage);
+    const messaging = getMessaging(getApp());
+    
+    // Handle foreground messages - just log, don't show alert
+    const unsubscribe = onMessage(messaging, async remoteMessage => {
+      console.log('📬 Foreground message received:', remoteMessage);
+      console.log('📬 Title:', remoteMessage.notification?.title);
+      console.log('📬 Body:', remoteMessage.notification?.body);
+      // Note: System notification will still appear in notification tray
+      // We're just not showing an in-app alert dialog
     });
 
     // Handle notification opened app
-    messaging().onNotificationOpenedApp(remoteMessage => {
-      console.log('Notification opened app:', remoteMessage);
+    const unsubscribeOpened = onNotificationOpenedApp(messaging, remoteMessage => {
+      console.log('👆 Notification opened app:', remoteMessage);
       this.handleNotificationPress(remoteMessage);
     });
 
     // Check if app was opened from a notification
-    messaging()
-      .getInitialNotification()
+    getInitialNotification(messaging)
       .then(remoteMessage => {
         if (remoteMessage) {
-          console.log('App opened from notification:', remoteMessage);
+          console.log('🔔 App opened from notification:', remoteMessage);
           this.handleNotificationPress(remoteMessage);
         }
       });
-  }
-
-  showInAppNotification(remoteMessage) {
-    const { notification, data } = remoteMessage;
     
-    Alert.alert(
-      notification?.title || 'New Notification',
-      notification?.body || 'You have a new message',
-      [
-        { text: 'OK', style: 'default' },
-        { 
-          text: 'View', 
-          onPress: () => this.handleNotificationPress(remoteMessage)
-        }
-      ]
-    );
+    return () => {
+      unsubscribe();
+      unsubscribeOpened();
+    };
   }
 
   handleNotificationPress(remoteMessage) {
@@ -145,6 +195,27 @@ class FCMService {
       console.log('Navigate to food:', data.food_id);
       // You can use navigation here if you have access to it
       // navigation.navigate('FoodList');
+    }
+  }
+
+  async logStoredToken() {
+    try {
+      const token = await SecureStore.getItemAsync('fcm_token');
+      if (token) {
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+        console.log('📋 YOUR FCM TOKEN:');
+        console.log(token);
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+        console.log('🔗 Use this for testing');
+        console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+        return token;
+      } else {
+        console.log('⚠️ No FCM Token found. Please login to generate one.');
+        return null;
+      }
+    } catch (error) {
+      console.error('❌ Error retrieving stored FCM token:', error);
+      return null;
     }
   }
 
@@ -172,11 +243,11 @@ class FCMService {
 
   async unregisterFCM() {
     try {
-      const token = await AsyncStorage.getItem('fcm_token');
+      const token = await SecureStore.getItemAsync('fcm_token');
       if (token) {
-        const authToken = await AsyncStorage.getItem('token');
+        const authToken = await SecureStore.getItemAsync('authToken');
         if (authToken) {
-          await fetch(`${BASE_URL}/api/fcm/unregister/`, {
+          await fetch(`${BASE_URL}/fcm/unregister/`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -187,7 +258,7 @@ class FCMService {
             })
           });
         }
-        await AsyncStorage.removeItem('fcm_token');
+        await SecureStore.deleteItemAsync('fcm_token');
         console.log('FCM unregistered successfully');
       }
     } catch (error) {
@@ -197,3 +268,4 @@ class FCMService {
 }
 
 export default new FCMService();
+
